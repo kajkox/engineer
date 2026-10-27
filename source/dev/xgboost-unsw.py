@@ -1,104 +1,96 @@
 import pandas as pd
-import xgboost
-from sklearn.pipeline import Pipeline
-from category_encoders.target_encoder import TargetEncoder
-from skopt import BayesSearchCV
-from skopt.space import Real, Categorical, Integer
+import numpy as np
+import xgboost as xgb
+import shap
+from sklearn.metrics import classification_report, confusion_matrix
 
-# odczytywanie pliku, najlepiej uzwac copy relative path i dodawac "\\"
-# df1 = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_training-set.csv")
+def load_and_preprocess_data(train_path, test_path, drop_columns):
+    """
+    Krok 1: Wczytanie danych, usunięcie wycieków (data leakage) i One-Hot Encoding.
+    W pracy inżynierskiej to będzie Twój moduł przygotowania danych.
+    """
+    train_df = pd.read_csv(train_path)
+    test_df = pd.read_csv(test_path)
 
-# # info diagnostyczne o danych
-# print(df1.head())
-# print(df1.info())
+    # Rozdzielenie cech (X) od etykiet (y) i usunięcie zbędnych kolumn
+    X_train = train_df.drop(columns=drop_columns, errors="ignore")
+    y_train = train_df["label"]
+    
+    X_test = test_df.drop(columns=drop_columns, errors="ignore")
+    y_test = test_df["label"]
 
-# print(df1["label"].value_counts())
+    # Kodowanie zmiennych kategorycznych (One-Hot Encoding)
+    X_train_encoded = pd.get_dummies(X_train)
+    X_test_encoded = pd.get_dummies(X_test)
 
-# # drugi plik dla testu
-# df2 = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_testing-set.csv")
+    # Wyrównanie kolumn (zabezpieczenie przed brakującymi kategoriami w zbiorze testowym)
+    X_test_encoded = X_test_encoded.reindex(columns=X_train_encoded.columns, fill_value=0)
 
-# print(df2.head())
-# print(df2.info())
-# print(df2["label"].value_counts())
+    # Rzutowanie na float32 (wymagane przez optymalizacje C++ w XGBoost/SHAP)
+    X_train_encoded = X_train_encoded.astype('float32')
+    X_test_encoded = X_test_encoded.astype('float32')
 
-# zeby bylo latwo uzywamy pipeline
-# w pipeline uzywamy target encoder, jest to best practice, zeby zamienic dane kategoryczne na liczbowe
+    return X_train_encoded, X_test_encoded, y_train, y_test
 
-# estimators to zawsze jest array tupli w okreslonej kolejnosci
-# estimators = [
-#     ('encoder', TargetEncoder()),
-#     ('classifier', xgboost.XGBClassifier(random_state=67))
-# ]
+def train_xgboost_model(X_train, y_train, random_seed=18):
+    """
+    Krok 2: Ustalenie wag dla niezbalansowanego zbioru i trening klasyfikatora.
+    """
+    neg_class_count = (y_train == 0).sum()
+    pos_class_count = (y_train == 1).sum()
+    scale_weight = neg_class_count / pos_class_count
 
-# tworzymy pipeline
-# pipeline = Pipeline(estimators)
+    model = xgb.XGBClassifier(
+        random_state=random_seed, 
+        n_estimators=50, 
+        scale_pos_weight=scale_weight
+    )
+    model.fit(X_train, y_train)
+    
+    return model
 
-# print(pipeline)
+def evaluate_model(model, X_test, y_test):
+    """
+    Krok 3: Walidacja skuteczności modelu na danych testowych.
+    """
+    y_pred = model.predict(X_test)
+    
+    print("\n--- RAPORT Z KLASYFIKACJI ---")
+    print(classification_report(y_test, y_pred))
+    
+    print("--- MACIERZ BŁĘDÓW ---")
+    print(confusion_matrix(y_test, y_pred))
 
+def generate_global_shap(model, X_test_sample):
+    """
+    Krok 4: Ekstrakcja wyjaśnień globalnych za pomocą SHAP.
+    Wymaga surowego boostera w przypadku nowszych wersji biblioteki XGBoost.
+    """
+    print("\nGenerowanie wyjaśnień SHAP...")
+    booster = model.get_booster()
+    explainer = shap.TreeExplainer(booster)
+    
+    shap_values = explainer.shap_values(X_test_sample)
+    shap.summary_plot(shap_values, X_test_sample)
+    
+    return shap_values
 
+# --- GŁÓWNY BLOK WYKONAWCZY (Main Pipeline) ---
+if __name__ == "__main__":
+    # Ścieżki do plików
+    TRAIN_CSV = "datasets\\UNSW_NB15\\UNSW_NB15_training-set.csv"
+    TEST_CSV = "datasets\\UNSW_NB15\\UNSW_NB15_testing-set.csv"
+    
+    # Kolumny do usunięcia (zapobieganie wyciekom danych)
+    # W przyszłości dodasz tu "sttl", żeby sprawdzić jak model poradzi sobie bez artefaktu
+    COLS_TO_DROP = ["label", "attack_cat", "id"]
 
-
-
-### --- faktycznie zaczynamy --- ###
-
-# odczyt danych
-train_read_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_training-set.csv")
-test_read_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_testing-set.csv")
-
-# czyszczenie danych
-X_train = train_read_df.drop(columns=["label"])
-y_train = train_read_df["label"]
-
-X_test = test_read_df.drop(columns=["label"])
-y_test = test_read_df["label"]
-
-# tworzenie pipeline
-estimators = [
-    ("encoder", TargetEncoder()),
-    ("classifier", xgboost.XGBClassifier(random_state=18))
-]
-
-pipeline = Pipeline(estimators)
-
-# hyperparameter tuning
-# generalnie to hiperparametrow jest w opor, wiec zeby wiedziec w ogole jakie wybrac, mozna uzyc tuningowania, do tego jest scikit-optimize
-
-# search space to zbior wszystkich hiperparametrow, ktore chcemy zoptymalizowac
-# syntax jest taki (poniewaz uzywamy pipeline), ze najpierw wpisujemy nazwe zmiennej klasyfikatora, a potem nazwe hiperparametru, np. classifier__n_estimators
-# poniższe hiperparametry zostały wybrane z tutorialu, ale generalnie sa to parametry XGBoost
-search_space = {
-    "classifier__max_depth" : Integer(2, 8),
-    "classifier__learning_rate" : Real(0.001, 1.0, prior="log-uniform"),
-    "classifier__subsample" : Real(0.5, 1.0),
-    "classifier__colsample_bytree" : Real(0.5, 1.0),
-    "classifier__colsample_bylevel" : Real(0.5, 1.0),
-    "classifier__colsample_bynode" : Real(0.5, 1.0),
-    "classifier__reg_alpha" : Real(0.0, 10.0),
-    "classifier__reg_lambda" : Real(0.0, 10.0),
-    "classifier__gamma" : Real(0.0, 10.0)
-}
-
-# ruchamy optymalizacje
-opt = BayesSearchCV(
-    pipeline, # wczesniejszy pipeline, bo chcemy w teorii wszystkie parametry optymalizować
-    search_space, # search space, czyli zbior hiperparametrow do optymalizacji
-    cv=3, # cross validation, czyli ile razy dzielimy dane na train i test, w tym przypadku 3 razy, realistycznie mozna to dac na wiecej
-    n_iter=10, # ile iteracji optymalizacji, czyli ile razy bedziemy probowac znalezc najlepsze parametry, w tym przypadku 10 razy, realistycznie mozna to dac na wiecej
-    scoring="roc_auc", # scoring, czyli jak bedziemy oceniac jak dobre sa parametry, w tym przypadku uzywamy AUC, ale mozna tez uzyc accuracy, f1, precision, recall, itp.
-    random_state=18 # random state, czyli ziarno losowosci, zeby wyniki byly powtarzalne
-)
-
-# mozna wkoncu trenowac
-opt.fit(X_train, y_train)
-
-# no i ruchamy ewaluacje
-print(opt.best_estimator_)
-print("---\n---")
-print(opt.best_score_)
-print("---\n---")
-print(opt.score(X_test, y_test))
-print("---\n---")
-print(opt.predict(X_test))
-print("---\n---")
-print(opt.predict_proba(X_test))
-print("---\n---")
+    # Wywołanie chronologiczne
+    X_train, X_test, y_train, y_test = load_and_preprocess_data(TRAIN_CSV, TEST_CSV, COLS_TO_DROP)
+    
+    xgb_model = train_xgboost_model(X_train, y_train)
+    
+    evaluate_model(xgb_model, X_test, y_test)
+    
+    # Do SHAPa bierzemy tylko 1000 pierwszych próbek dla wydajności
+    generate_global_shap(xgb_model, X_test.iloc[:1000])
