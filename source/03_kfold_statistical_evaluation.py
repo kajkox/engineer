@@ -11,7 +11,7 @@ train_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_training-set.csv")
 test_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_testing-set.csv")
 
 full_df = pd.concat([train_df, test_df]).reset_index(drop=True)
-cols_to_drop = ["label", "attack_cat", "id", "sttl"]
+cols_to_drop = ["label", "attack_cat", "id", "sttl", "dttl", "ct_state_ttl"]
 
 X_full = pd.get_dummies(full_df.drop(columns=cols_to_drop, errors="ignore")).astype('float32')
 y_full = full_df["label"]

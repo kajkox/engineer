@@ -9,7 +9,8 @@ import matplotlib.pyplot as plt
 train_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_training-set.csv")
 test_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_testing-set.csv")
 
-cols_to_drop = ["label", "attack_cat", "id", "sttl"]
+# cols_to_drop = ["label", "attack_cat", "id", "sttl"]
+cols_to_drop = ["label", "attack_cat", "id", "sttl", "dttl", "ct_state_ttl"]
 X_train = pd.get_dummies(train_df.drop(columns=cols_to_drop, errors="ignore")).astype('float32')
 y_train = train_df["label"]
 X_test = pd.get_dummies(test_df.drop(columns=cols_to_drop, errors="ignore")).reindex(columns=X_train.columns, fill_value=0).astype('float32')
