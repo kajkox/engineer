@@ -57,6 +57,7 @@ for fold, (train_idx, test_idx) in enumerate(skf.split(X_full, y_full), 1):
     rf_cm = confusion_matrix(y_te, rf_pred, labels=[0, 1])
     rf_cm_total += rf_cm
 
+    # MLP (Multi-Layer Perceptron)
     scaler = StandardScaler()
     X_tr_mlp = scaler.fit_transform(X_tr.fillna(0))
     X_te_mlp = scaler.transform(X_te.fillna(0))
