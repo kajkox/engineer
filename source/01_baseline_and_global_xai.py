@@ -2,10 +2,11 @@ import pandas as pd
 import numpy as np
 import xgboost as xgb
 import shap
+import matplotlib.pyplot as plt
 
 # 1. Wczytanie pełnych danych (bez usuwania sttl!)
-train_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_training-set.csv")
-test_df = pd.read_csv("datasets\\UNSW_NB15\\UNSW_NB15_testing-set.csv")
+train_df = pd.read_csv("C:\\Users\\kajte\\Documents\\GitHub\\engineer\\datasets\\UNSW_NB15_training-set.csv")
+test_df = pd.read_csv("C:\\Users\\kajte\\Documents\\GitHub\\engineer\\datasets\\UNSW_NB15_testing-set.csv")
 
 cols_to_drop = ["label", "attack_cat", "id"]
 X_train = train_df.drop(columns=cols_to_drop, errors="ignore")
@@ -28,7 +29,10 @@ model.fit(X_train_encoded, y_train)
 print("Generowanie globalnego SHAP...")
 booster = model.get_booster()
 explainer = shap.TreeExplainer(booster)
-X_sample = X_test_encoded.iloc[:1000]
+X_sample = X_test_encoded.sample(n=1000, random_state=18)  # <- Zmiana: losowe 1000 próbek dla SHAP
 
 shap_values = explainer.shap_values(X_sample)
-shap.summary_plot(shap_values, X_sample)
+shap.summary_plot(shap_values, X_sample, show=False)
+plt.tight_layout()
+plt.savefig("shap_global.png", bbox_inches='tight', dpi=300)
+plt.show()
