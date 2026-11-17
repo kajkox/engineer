@@ -1,0 +1,4 @@
+﻿pid,ppid,role,name,cmdline,n_samples,wall_s,wall_pct,cpu_s,avg_cores,cpu_mean_pct,cpu_peak_pct,ram_mean_bytes,ram_peak_bytes,ram_private_peak_bytes,threads_max,io_read_bytes,io_write_bytes,gpu_util_mean_pct,gpu_util_peak_pct,gpu_mem_dedicated_peak_bytes,gpu_mem_shared_peak_bytes
+21104,6360,główny (eksperyment),python.exe,C:\Users\kajte\AppData\Local\Programs\Python\Python312\python.exe source/measure.py 02,387,96.53993180001271,100.0,196.0625,2.0308953646886065,203.30012983964613,1607.9680586749355,839605965.0645995,1311444992,2568077312,71,291759335,1668188,,,,
+8028,21104,potomny (worker),powershell.exe,powershell.exe -Command (Get-CimInstance -ClassName Win32_Processor).NumberOfCores,6,1.5,1.553761197084047,1.5,1.0,100.01185158562275,193.87268263109038,71913472.0,108736512,91799552,33,1153156,240,,,,
+27208,,potomny (worker),cmd.exe,,1,0.25,0.25896019951400784,0.015625,0.0625,6.2538048146994525,6.2538048146994525,7593984.0,7593984,6205440,3,0,0,,,,
