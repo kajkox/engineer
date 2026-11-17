@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 import xgboost as xgb
 from sklearn.model_selection import train_test_split
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay, classification_report
 import shap
 import matplotlib.pyplot as plt
 
@@ -59,6 +60,27 @@ X_test.replace([np.inf, -np.inf], np.nan, inplace=True)
 scale_weight = (y_train == 0).sum() / (y_train == 1).sum()
 model = xgb.XGBClassifier(random_state=18, n_estimators=50, scale_pos_weight=scale_weight)
 model.fit(X_train, y_train)
+
+# 6b. Weryfikacja modelu - Macierz pomyłek
+y_pred = model.predict(X_test)
+cm = confusion_matrix(y_test, y_pred, labels=[0, 1])
+tn, fp, fn, tp = cm.ravel()
+
+print("\n=== MACIERZ POMYŁEK (11 - XGBoost Baseline CIC-DDoS2019) ===")
+print(cm)
+print(f"TN (BENIGN -> BENIGN): {tn} | FP (BENIGN -> Attack): {fp}")
+print(f"FN (Attack -> BENIGN): {fn} | TP (Attack -> Attack): {tp}")
+print("\nRaport klasyfikacji:")
+print(classification_report(y_test, y_pred, target_names=["BENIGN (0)", "Attack (1)"], digits=6))
+
+fig_cm, ax_cm = plt.subplots(figsize=(6, 5))
+disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=["BENIGN (0)", "Attack (1)"])
+disp.plot(cmap="Blues", ax=ax_cm, values_format="d")
+plt.title("Macierz pomyłek - XGBoost Baseline (CIC-DDoS2019)")
+plt.tight_layout()
+plt.savefig("confusion_matrix_11_baseline_cic.png", bbox_inches='tight', dpi=300)
+plt.show()
+plt.close(fig_cm)
 
 # 7. Generowanie SHAP (Odkrycie artefaktu sttl)
 print("Generowanie globalnego SHAP...")

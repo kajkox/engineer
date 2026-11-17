@@ -6,6 +6,7 @@ import lime.lime_tabular
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.model_selection import train_test_split
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay, classification_report
 
 # Ścieżka do pliku z danymi CiC-DDoS2019 (próbkowany zbiór)
 FILE_PATH = "C:\\Users\\kajte\\Documents\\GitHub\\engineer\\datasets\\sampled_dataset.csv"
@@ -62,10 +63,31 @@ scale_weight = (y_train == 0).sum() / (y_train == 1).sum()
 model = xgb.XGBClassifier(random_state=18, n_estimators=50, scale_pos_weight=scale_weight)
 model.fit(X_train, y_train)
 
+# 2b. Weryfikacja modelu - Macierz pomyłek
+y_pred = model.predict(X_test)
+cm = confusion_matrix(y_test, y_pred, labels=[0, 1])
+tn, fp, fn, tp = cm.ravel()
+
+print("\n=== MACIERZ POMYŁEK (12 - XGBoost CIC-DDoS2019) ===")
+print(cm)
+print(f"TN (BENIGN -> BENIGN): {tn} | FP (BENIGN -> Attack): {fp}")
+print(f"FN (Attack -> BENIGN): {fn} | TP (Attack -> Attack): {tp}")
+print("\nRaport klasyfikacji:")
+print(classification_report(y_test, y_pred, target_names=["BENIGN (0)", "Attack (1)"], digits=6))
+
+fig_cm, ax_cm = plt.subplots(figsize=(6, 5))
+disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=["BENIGN (0)", "Attack (1)"])
+disp.plot(cmap="Blues", ax=ax_cm, values_format="d")
+plt.title("Macierz pomyłek - XGBoost (CIC-DDoS2019)")
+plt.tight_layout()
+plt.savefig("confusion_matrix_12_local_cic.png", bbox_inches='tight', dpi=300)
+plt.show()
+plt.close(fig_cm)
+
 # 3. Wyjaśnienia Lokalne dla pakietu (np. indeks 5)
 instance_idx = 13
 instance = X_test.iloc[instance_idx]
-print(f"Ewaluacja pakietu nr {instance_idx} (Prawdziwa etykieta: {y_test[instance_idx]})")
+print(f"Ewaluacja pakietu nr {instance_idx} (Prawdziwa etykieta: {y_test[instance_idx]}, Predykcja modelu: {y_pred[instance_idx]})")
 
 # --- SHAP ---
 explainer_shap = shap.TreeExplainer(model.get_booster())
