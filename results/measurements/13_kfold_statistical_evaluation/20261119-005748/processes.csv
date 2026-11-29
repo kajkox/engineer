@@ -1,0 +1,2 @@
+﻿pid,ppid,role,name,cmdline,n_samples,wall_s,wall_pct,cpu_s,avg_cores,cpu_mean_pct,cpu_peak_pct,ram_mean_bytes,ram_peak_bytes,ram_private_peak_bytes,threads_max,io_read_bytes,io_write_bytes,gpu_util_mean_pct,gpu_util_peak_pct,gpu_mem_dedicated_peak_bytes,gpu_mem_shared_peak_bytes
+29880,30356,główny (eksperyment),python.exe,C:\Users\kajte\AppData\Local\Programs\Python\Python312\python.exe source/measure.py 13 --compare,479,119.65953020000597,100.0,432.296875,3.6127241539176493,361.0532145332353,1512.805280365472,1229493686.2463465,1564876800,2669690880,71,275354973,143760,,,,
