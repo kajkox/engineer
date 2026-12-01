@@ -1,18 +1,4 @@
-"""Próbnik zasobów: RAM / CPU / GPU / I/O drzewa procesów eksperymentu.
-
-Domyślnie działa jako **osobny proces** (``_sampler_main.py``), dzięki czemu:
-
-* próbki są pobierane regularnie, nawet gdy proces eksperymentu trzyma GIL
-  w długiej operacji C (pandas, numpy),
-* koszt próbkowania nie jest doliczany do CPU / RAM eksperymentu.
-
-Awaryjnie może działać jako wątek w procesie eksperymentu (``mode="thread"``).
-
-Każda próbka jest od razu dopisywana do pliku CSV (odporność na awarię /
-przerwanie eksperymentu), a statystyki (liczba, suma, maksimum) są liczone
-przyrostowo dla: całego eksperymentu, każdej linii kodu (``loc``) i każdego
-jawnego etapu (``stage``) — pamięć próbnika nie rośnie z czasem trwania.
-"""
+"""Próbnik zasobów (CPU, RAM, GPU, I/O) dla całego drzewa procesów eksperymentu."""
 from __future__ import annotations
 
 import csv
@@ -22,26 +8,52 @@ import time
 
 import psutil
 
-from ._shared import (PHASE_BASELINE, PHASE_END, PHASE_RUN, SLOT_LOC, SLOT_PHASE,
-                      SLOT_READY, SLOT_SAMPLES, SLOT_STAGE, SLOT_STOP)
+from ._shared import (
+    PHASE_BASELINE,
+    PHASE_END,
+    PHASE_RUN,
+    SLOT_LOC,
+    SLOT_PHASE,
+    SLOT_READY,
+    SLOT_SAMPLES,
+    SLOT_STAGE,
+    SLOT_STOP,
+)
 from .gpu import GPU_FIELDS, create_gpu_backend
 
 RAW_FIELDS = (
-    "t_abs", "phase", "loc_id", "stage_id",
-    "rss", "rss_peak_interval", "private", "cpu_pct", "cpu_time_delta",
-    "threads", "n_procs", "io_read_delta", "io_write_delta",
-    "sys_cpu_pct", "sys_mem_used", "sys_mem_pct",
+    "t_abs",
+    "phase",
+    "loc_id",
+    "stage_id",
+    "rss",
+    "rss_peak_interval",
+    "private",
+    "cpu_pct",
+    "cpu_time_delta",
+    "threads",
+    "n_procs",
+    "io_read_delta",
+    "io_write_delta",
+    "sys_cpu_pct",
+    "sys_mem_used",
+    "sys_mem_pct",
 ) + GPU_FIELDS
 
-# Pola, dla których liczone są statystyki przyrostowe.
 AGG_FIELDS = (
-    "rss", "rss_peak_interval", "private", "cpu_pct", "cpu_time_delta",
-    "io_read_delta", "io_write_delta", "sys_cpu_pct", "sys_mem_used",
+    "rss",
+    "rss_peak_interval",
+    "private",
+    "cpu_pct",
+    "cpu_time_delta",
+    "io_read_delta",
+    "io_write_delta",
+    "sys_cpu_pct",
+    "sys_mem_used",
 ) + GPU_FIELDS
 
 
 def _peak_rss(proc: psutil.Process) -> int | None:
-    """Szczytowe RSS procesu od jego startu (high-water mark), jeśli system je udostępnia."""
     try:
         if sys.platform == "win32":
             return int(proc.memory_info().peak_wset)
@@ -56,7 +68,7 @@ def _peak_rss(proc: psutil.Process) -> int | None:
 
 
 class Agg:
-    """Statystyki przyrostowe: {pole: [liczba, suma, max]}."""
+    """Agregat przyrostowy przechowujący krotkę [liczba_próbek, suma, maksimum]."""
 
     __slots__ = ("data",)
 
@@ -82,8 +94,15 @@ class Agg:
 
 
 class SamplerCore:
-    def __init__(self, target_pid: int, state, interval: float, gpu: str,
-                 csv_path: str | None, exclude_pids=()):
+    def __init__(
+        self,
+        target_pid: int,
+        state,
+        interval: float,
+        gpu: str,
+        csv_path: str | None,
+        exclude_pids=(),
+    ):
         self.target_pid = target_pid
         self.state = state
         self.interval = max(0.02, float(interval))
@@ -98,7 +117,6 @@ class SamplerCore:
         self.gpu_info: dict = {}
         self.sampler_cpu_s = 0.0
 
-    # ------------------------------------------------------------------ pętla
     def run(self) -> None:
         cpu_start = time.thread_time()
         try:
@@ -116,6 +134,7 @@ class SamplerCore:
         gpu = create_gpu_backend(self.gpu_pref)
         self.gpu_info = gpu.info()
         self._gpu = gpu
+
         fh = writer = None
         if self.csv_path:
             fh = open(self.csv_path, "w", newline="", encoding="utf-8")
@@ -129,20 +148,20 @@ class SamplerCore:
                     break
                 delay = next_t - time.perf_counter()
                 if delay > 0:
-                    time.sleep(min(delay, 0.05))  # krótkie drzemki -> szybka reakcja na STOP
+                    time.sleep(min(delay, 0.05))
                     continue
                 next_t += self.interval
-                if next_t < time.perf_counter():  # nie nadrabiaj zaległości
+                if next_t < time.perf_counter():
                     next_t = time.perf_counter() + self.interval
                 if not self._root.is_running():
-                    self.errors.append("proces eksperymentu zakończył się bez sygnału STOP")
+                    self.errors.append("proces eksperymentu zakończył się przed sygnałem STOP")
                     break
                 self._take(writer)
                 if fh is not None and self.n_samples % 10 == 0:
                     fh.flush()
             if self._root.is_running():
-                self._take(writer)  # próbka końcowa
-        except Exception as exc:  # próbnik nigdy nie może przerwać eksperymentu
+                self._take(writer)
+        except Exception as exc:
             self.errors.append(f"błąd próbnika: {exc!r}")
         finally:
             if fh is not None:
@@ -162,7 +181,7 @@ class SamplerCore:
         except psutil.Error:
             pass
         out = []
-        for p in procs:  # zachowaj obiekty Process między próbkami
+        for p in procs:
             out.append(self._procs.setdefault(p.pid, p))
         return out
 
@@ -179,7 +198,6 @@ class SamplerCore:
         cpu = ct.user + ct.system
         return mi, cpu, threads, io_rw
 
-    # ---------------------------------------------------------------- próbka
     def _take(self, writer) -> None:
         now = time.perf_counter()
         dt = max(1e-9, now - self._t_prev)
@@ -209,7 +227,11 @@ class SamplerCore:
             private += priv
             threads += thr
             prev = self._cpu_prev.get(pid)
-            p_cpu_delta = max(0.0, cpu - prev) if prev is not None else (0.0 if pid == self.target_pid else cpu)
+            p_cpu_delta = (
+                max(0.0, cpu - prev)
+                if prev is not None
+                else (0.0 if pid == self.target_pid else cpu)
+            )
             cpu_delta += p_cpu_delta
             self._cpu_prev[pid] = cpu
             p_io_r = p_io_w = 0
@@ -222,32 +244,38 @@ class SamplerCore:
                     io_w += p_io_w
                 self._io_prev[pid] = io_rw
             per_proc_now[pid] = (p, mi.rss, priv, p_cpu_delta, thr, p_io_r, p_io_w)
-        for pid in list(self._procs):  # sprzątanie zakończonych procesów potomnych
+
+        for pid in list(self._procs):
             if pid not in seen and pid != self.target_pid:
                 self._procs.pop(pid, None)
                 self._cpu_prev.pop(pid, None)
                 self._io_prev.pop(pid, None)
 
-        # Szczyt RSS w przedziale: jeśli high-water mark procesu wzrósł od
-        # poprzedniej próbki, to w tym przedziale wystąpił nowy szczyt o
-        # dokładnie tej wartości (nawet jeśli próbka go "przegapiła").
         peak_interval = rss
         peak = _peak_rss(self._root)
         if peak is not None:
             if self._peak_prev is not None and peak > self._peak_prev:
-                # szczyt dotyczy procesu głównego; procesy potomne doliczamy z próbki
                 peak_interval = max(rss, peak + (rss - root_rss))
             self._peak_prev = peak
 
         vm = psutil.virtual_memory()
         sample = {
-            "t_abs": now, "phase": phase, "loc_id": loc_id, "stage_id": stage_id,
-            "rss": rss, "rss_peak_interval": peak_interval, "private": private,
-            "cpu_pct": 100.0 * cpu_delta / dt, "cpu_time_delta": cpu_delta,
-            "threads": threads, "n_procs": len(pids),
-            "io_read_delta": io_r, "io_write_delta": io_w,
+            "t_abs": now,
+            "phase": phase,
+            "loc_id": loc_id,
+            "stage_id": stage_id,
+            "rss": rss,
+            "rss_peak_interval": peak_interval,
+            "private": private,
+            "cpu_pct": 100.0 * cpu_delta / dt,
+            "cpu_time_delta": cpu_delta,
+            "threads": threads,
+            "n_procs": len(pids),
+            "io_read_delta": io_r,
+            "io_write_delta": io_w,
             "sys_cpu_pct": psutil.cpu_percent(None),
-            "sys_mem_used": vm.total - vm.available, "sys_mem_pct": vm.percent,
+            "sys_mem_used": vm.total - vm.available,
+            "sys_mem_pct": vm.percent,
         }
         gpu_per_pid = {}
         try:
@@ -267,7 +295,9 @@ class SamplerCore:
                 self.aggs["stage"].setdefault(stage_id, Agg()).add(sample)
             self._update_proc_stats(now, dt, per_proc_now, gpu_per_pid)
         if writer is not None:
-            writer.writerow([sample.get(f, "") if sample.get(f) is not None else "" for f in RAW_FIELDS])
+            writer.writerow(
+                [sample.get(f, "") if sample.get(f) is not None else "" for f in RAW_FIELDS]
+            )
         self.n_samples += 1
         self.state[SLOT_SAMPLES] = self.n_samples
 
@@ -334,19 +364,24 @@ class SamplerCore:
                 if gu is not None:
                     st["gpu_util_sum"] += gu
                     st["gpu_util_count"] += 1
-                    st["gpu_util_peak"] = gu if st["gpu_util_peak"] is None else max(st["gpu_util_peak"], gu)
+                    st["gpu_util_peak"] = (
+                        gu if st["gpu_util_peak"] is None else max(st["gpu_util_peak"], gu)
+                    )
                 gd = gp.get("gpu_mem_dedicated")
                 if gd is not None:
                     st["gpu_mem_dedicated_peak"] = (
-                        gd if st["gpu_mem_dedicated_peak"] is None else max(st["gpu_mem_dedicated_peak"], gd)
+                        gd
+                        if st["gpu_mem_dedicated_peak"] is None
+                        else max(st["gpu_mem_dedicated_peak"], gd)
                     )
                 gs = gp.get("gpu_mem_shared")
                 if gs is not None:
                     st["gpu_mem_shared_peak"] = (
-                        gs if st["gpu_mem_shared_peak"] is None else max(st["gpu_mem_shared_peak"], gs)
+                        gs
+                        if st["gpu_mem_shared_peak"] is None
+                        else max(st["gpu_mem_shared_peak"], gs)
                     )
 
-    # ---------------------------------------------------------------- wynik
     def result(self) -> dict:
         return {
             "n_samples": self.n_samples,

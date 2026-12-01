@@ -1,30 +1,22 @@
-"""Automatyczne włączenie pomiaru po zaimportowaniu modułu:
-
-    import measurement.auto
-
-Jeśli skrypt został już uruchomiony przez ``source/measure.py`` (lub zmienna
-środowiskowa ``MEASUREMENT_DISABLE=1`` jest ustawiona), import jest bezpieczną
-pustą operacją — nie tworzy podwójnego monitora.
-"""
+"""Automatyczny start pomiaru po zaimportowaniu `import measurement.auto`."""
 from __future__ import annotations
 
 import atexit
 import os
+from pathlib import Path
 import sys
 import traceback
-from pathlib import Path
 
 from .monitor import ExperimentMonitor, get_active_monitor, measurement_disabled
 
 
 def _find_main_frame():
-    """Znajduje ramkę wykonywania głównego skryptu (__main__)."""
-    f = sys._getframe()
+    frame = sys._getframe()
     main_frame = None
-    while f is not None:
-        if f.f_globals.get("__name__") == "__main__":
-            main_frame = f
-        f = f.f_back
+    while frame is not None:
+        if frame.f_globals.get("__name__") == "__main__":
+            main_frame = frame
+        frame = frame.f_back
     return main_frame
 
 
@@ -37,6 +29,7 @@ def _activate_auto() -> ExperimentMonitor | None:
     script_file = frame.f_code.co_filename
     if not script_file or script_file.startswith("<"):
         return None
+
     script_path = Path(script_file).resolve()
     interval = float(os.environ.get("MEASUREMENT_INTERVAL", "0.25"))
     gpu = os.environ.get("MEASUREMENT_GPU", "auto")

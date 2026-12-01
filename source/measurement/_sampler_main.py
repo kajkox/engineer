@@ -1,10 +1,7 @@
-"""Punkt wejścia procesu próbnika (uruchamiany przez ExperimentMonitor).
-
-Użycie wewnętrzne:  python _sampler_main.py '<json z parametrami>'
-"""
+"""Punkt wejścia osobnego procesu próbnika zasobów."""
 import json
-import sys
 from pathlib import Path
+import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -17,7 +14,9 @@ def main() -> int:
     cfg = json.loads(sys.argv[1])
     state = StateBuffer.attach(cfg["shm_name"])
     try:
-        core = SamplerCore(cfg["target_pid"], state, cfg["interval"], cfg["gpu"], cfg["csv_path"])
+        core = SamplerCore(
+            cfg["target_pid"], state, cfg["interval"], cfg["gpu"], cfg["csv_path"]
+        )
         core.run()
         tmp = cfg["result_path"] + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:

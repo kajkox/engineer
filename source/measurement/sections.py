@@ -1,29 +1,12 @@
-"""Podział pliku źródłowego na sekcje (etapy) na podstawie komentarzy.
-
-Sekcje są wyznaczane *w momencie uruchomienia* z aktualnej treści pliku, więc
-dodanie / usunięcie / przesunięcie kodu nie wymaga żadnych zmian w module
-pomiarowym.
-
-Reguły (w kolejności priorytetu):
-
-1. Jawne znaczniki — jeśli plik zawiera choć jeden komentarz postaci
-   ``# %% Tytuł``, ``# @etap: Tytuł`` lub ``# @stage: Tytuł``, to *tylko* one
-   wyznaczają granice sekcji.
-2. W przeciwnym razie każdy blok komentarzy zajmujących całą linię (kolejne
-   linie ``# ...``) rozpoczyna nową sekcję, a jej tytułem jest pierwsza
-   "treściwa" linia bloku. Linie czysto dekoracyjne (``# -------``) oraz
-   dyrektywy (``#!``, ``# -*- coding``, ``# noqa`` ...) są pomijane.
-3. Kod przed pierwszym nagłówkiem trafia do sekcji ``(początek pliku)``
-   (zwykle importy).
-"""
+"""Podział pliku źródłowego na sekcje na podstawie komentarzy całoliniowych."""
 from __future__ import annotations
 
 import bisect
+from dataclasses import dataclass
 import io
+from pathlib import Path
 import re
 import tokenize
-from dataclasses import dataclass
-from pathlib import Path
 
 _EXPLICIT_RE = re.compile(r"^#\s*(?:%%|@(?:stage|etap)\b\s*:?)\s*(.*)$", re.IGNORECASE)
 _DECORATIVE_RE = re.compile(r"^[\s#\-=*_~+/\\|.:<>]*$")
@@ -39,28 +22,26 @@ WHOLE_FILE_TITLE = "(cały plik)"
 
 @dataclass(frozen=True)
 class Section:
-    index: int          # numer sekcji w pliku (0..n-1)
+    index: int
     title: str
-    start_line: int     # pierwsza linia sekcji (linia nagłówka)
-    end_line: int       # ostatnia linia sekcji (włącznie)
+    start_line: int
+    end_line: int
 
 
 def _clean_title(text: str) -> str:
     title = _STRIP_RE.sub("", text).strip()
     if len(title) > MAX_TITLE:
-        title = title[: MAX_TITLE - 1].rstrip() + "…"
+        title = title[: MAX_TITLE - 3].rstrip() + "..."
     return title
 
 
 def _full_line_comments(source: str) -> list[tuple[int, str]]:
-    """Zwraca (nr_linii, tekst) dla komentarzy zajmujących całą linię."""
     comments: list[tuple[int, str]] = []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(source).readline):
             if tok.type == tokenize.COMMENT and tok.line[: tok.start[1]].strip() == "":
                 comments.append((tok.start[0], tok.string))
     except (tokenize.TokenError, SyntaxError, IndentationError):
-        # Plik niepoprawny składniowo — prosty fallback liniowy.
         comments = [
             (i, line.strip())
             for i, line in enumerate(source.splitlines(), 1)
@@ -70,12 +51,12 @@ def _full_line_comments(source: str) -> list[tuple[int, str]]:
 
 
 class SectionMap:
-    """Mapowanie numer linii -> sekcja dla jednego pliku."""
+    """Mapuje numery linii pliku Pythona na logiczne sekcje kodu."""
 
     def __init__(self, filename: str, sections: list[Section], mode: str):
         self.filename = filename
         self.sections = sections
-        self.mode = mode  # "explicit" | "comments" | "none"
+        self.mode = mode
         self._starts = [s.start_line for s in sections]
 
     @classmethod
@@ -96,13 +77,16 @@ class SectionMap:
             block_title = None
             prev_line = -10
             for ln, txt in comments:
-                if ln != prev_line + 1:  # nowy blok komentarzy
+                if ln != prev_line + 1:
                     if block_start is not None and block_title:
                         headers.append((block_start, block_title))
                     block_start, block_title = ln, None
                 prev_line = ln
-                if block_title is None and not _DIRECTIVE_RE.match(txt.strip()) \
-                        and not _DECORATIVE_RE.match(txt):
+                if (
+                    block_title is None
+                    and not _DIRECTIVE_RE.match(txt.strip())
+                    and not _DECORATIVE_RE.match(txt)
+                ):
                     block_title = _clean_title(txt)
             if block_start is not None and block_title:
                 headers.append((block_start, block_title))
@@ -123,7 +107,7 @@ class SectionMap:
     @classmethod
     def from_file(cls, filename: str) -> "SectionMap":
         try:
-            with tokenize.open(filename) as fh:  # respektuje deklarację kodowania
+            with tokenize.open(filename) as fh:
                 source = fh.read()
         except (OSError, SyntaxError, UnicodeDecodeError):
             source = ""

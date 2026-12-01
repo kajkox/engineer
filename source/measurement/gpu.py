@@ -1,16 +1,4 @@
-"""Odczyt zużycia GPU — kilka niezależnych backendów, każdy opcjonalny.
-
-* ``nvml``  — karty NVIDIA (biblioteka sterownika nvml.dll / libnvidia-ml.so),
-  ładowana przez ctypes, więc nie wymaga dodatkowych pakietów Pythona.
-* ``pdh``   — liczniki wydajności Windows (``GPU Engine``, ``GPU Process
-  Memory``). Działa dla dowolnego producenta (Intel / AMD / NVIDIA) i podaje
-  też zużycie *per proces* — tak samo jak Menedżer zadań.
-* ``none``  — brak GPU / brak dostępu; pomiar GPU jest wtedy pomijany, a
-  reszta pomiarów działa normalnie.
-
-Tryb ``auto`` łączy wszystkie dostępne backendy (NVML ma pierwszeństwo dla
-metryk całego urządzenia, PDH uzupełnia metryki procesu).
-"""
+"""Odczyt obciążenia i pamięci GPU (backendy NVIDIA NVML oraz Windows PDH)."""
 from __future__ import annotations
 
 import ctypes
@@ -19,18 +7,18 @@ import re
 import sys
 
 GPU_FIELDS = (
-    "gpu_util_pct",            # obciążenie GPU (całe urządzenie; max po kartach)
-    "gpu_mem_used",            # zajęta pamięć dedykowana GPU [B] (suma po kartach)
-    "proc_gpu_util_pct",       # obciążenie GPU przez proces eksperymentu (+ potomne)
-    "proc_gpu_mem_dedicated",  # pamięć dedykowana GPU zajęta przez proces [B]
-    "proc_gpu_mem_shared",     # pamięć współdzielona GPU zajęta przez proces [B]
+    "gpu_util_pct",
+    "gpu_mem_used",
+    "proc_gpu_util_pct",
+    "proc_gpu_mem_dedicated",
+    "proc_gpu_mem_shared",
 )
 
 
 class GpuBackend:
     name = "none"
 
-    def __init__(self, reason: str = "brak obsługiwanego GPU / sterownika"):
+    def __init__(self, reason: str = "brak obsługiwanego GPU lub sterownika"):
         self.reason = reason
 
     def sample(self, pids) -> dict:
@@ -43,19 +31,25 @@ class GpuBackend:
         pass
 
 
-# --------------------------------------------------------------------------- NVML
 class _NvmlUtil(ctypes.Structure):
     _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
 
 
 class _NvmlMem(ctypes.Structure):
-    _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong),
-                ("used", ctypes.c_ulonglong)]
+    _fields_ = [
+        ("total", ctypes.c_ulonglong),
+        ("free", ctypes.c_ulonglong),
+        ("used", ctypes.c_ulonglong),
+    ]
 
 
 class _NvmlProc(ctypes.Structure):
-    _fields_ = [("pid", ctypes.c_uint), ("usedGpuMemory", ctypes.c_ulonglong),
-                ("gpuInstanceId", ctypes.c_uint), ("computeInstanceId", ctypes.c_uint)]
+    _fields_ = [
+        ("pid", ctypes.c_uint),
+        ("usedGpuMemory", ctypes.c_ulonglong),
+        ("gpuInstanceId", ctypes.c_uint),
+        ("computeInstanceId", ctypes.c_uint),
+    ]
 
 
 _NVML_NOT_AVAILABLE = 0xFFFFFFFFFFFFFFFF
@@ -84,20 +78,27 @@ class NvmlBackend(GpuBackend):
             mem = _NvmlMem()
             self._lib.nvmlDeviceGetMemoryInfo(h, ctypes.byref(mem))
             self._handles.append(h)
-            self._devices.append({"index": i, "name": name.value.decode(errors="replace"),
-                                  "memory_total": int(mem.total)})
+            self._devices.append({
+                "index": i,
+                "name": name.value.decode(errors="replace"),
+                "memory_total": int(mem.total),
+            })
         drv = ctypes.create_string_buffer(80)
-        self._driver = drv.value.decode() if self._lib.nvmlSystemGetDriverVersion(drv, 80) == 0 else None
+        self._driver = (
+            drv.value.decode() if self._lib.nvmlSystemGetDriverVersion(drv, 80) == 0 else None
+        )
         self._proc_fn = getattr(self._lib, "nvmlDeviceGetComputeRunningProcesses_v3", None)
 
     @staticmethod
     def _load():
-        candidates = []
         if sys.platform == "win32":
             sysroot = os.environ.get("SystemRoot", r"C:\Windows")
             pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-            candidates = [os.path.join(sysroot, "System32", "nvml.dll"),
-                          os.path.join(pf, "NVIDIA Corporation", "NVSMI", "nvml.dll"), "nvml.dll"]
+            candidates = [
+                os.path.join(sysroot, "System32", "nvml.dll"),
+                os.path.join(pf, "NVIDIA Corporation", "NVSMI", "nvml.dll"),
+                "nvml.dll",
+            ]
         else:
             candidates = ["libnvidia-ml.so.1", "libnvidia-ml.so"]
         last = None
@@ -147,11 +148,14 @@ class NvmlBackend(GpuBackend):
             pass
 
 
-# ---------------------------------------------------------------------- Windows PDH
 class _PdhValue(ctypes.Union):
-    _fields_ = [("longValue", ctypes.c_long), ("doubleValue", ctypes.c_double),
-                ("largeValue", ctypes.c_longlong), ("AnsiStringValue", ctypes.c_char_p),
-                ("WideStringValue", ctypes.c_wchar_p)]
+    _fields_ = [
+        ("longValue", ctypes.c_long),
+        ("doubleValue", ctypes.c_double),
+        ("largeValue", ctypes.c_longlong),
+        ("AnsiStringValue", ctypes.c_char_p),
+        ("WideStringValue", ctypes.c_wchar_p),
+    ]
 
 
 class _PdhFmtCounterValue(ctypes.Structure):
@@ -175,21 +179,34 @@ class WindowsPdhBackend(GpuBackend):
     def __init__(self):
         super().__init__("")
         if sys.platform != "win32":
-            raise RuntimeError("PDH dostępne tylko w Windows")
+            raise RuntimeError("PDH dostępne tylko w systemie Windows")
         pdh = ctypes.WinDLL("pdh.dll")
         pdh.PdhOpenQueryW.restype = ctypes.c_uint32
-        pdh.PdhOpenQueryW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        pdh.PdhOpenQueryW.argtypes = [
+            ctypes.c_wchar_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
         pdh.PdhAddEnglishCounterW.restype = ctypes.c_uint32
-        pdh.PdhAddEnglishCounterW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_void_p,
-                                              ctypes.POINTER(ctypes.c_void_p)]
+        pdh.PdhAddEnglishCounterW.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_wchar_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
         pdh.PdhCollectQueryData.restype = ctypes.c_uint32
         pdh.PdhCollectQueryData.argtypes = [ctypes.c_void_p]
         pdh.PdhGetFormattedCounterArrayW.restype = ctypes.c_uint32
-        pdh.PdhGetFormattedCounterArrayW.argtypes = [ctypes.c_void_p, ctypes.c_uint32,
-                                                     ctypes.POINTER(ctypes.c_uint32),
-                                                     ctypes.POINTER(ctypes.c_uint32), ctypes.c_void_p]
+        pdh.PdhGetFormattedCounterArrayW.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.c_void_p,
+        ]
         pdh.PdhCloseQuery.restype = ctypes.c_uint32
         pdh.PdhCloseQuery.argtypes = [ctypes.c_void_p]
+
         self._pdh = pdh
         self._query = ctypes.c_void_p()
         st = pdh.PdhOpenQueryW(None, None, ctypes.byref(self._query))
@@ -201,12 +218,12 @@ class WindowsPdhBackend(GpuBackend):
         self._c_adapter = self._add(r"\GPU Adapter Memory(*)\Dedicated Usage")
         if not any((self._c_engine, self._c_proc_ded, self._c_proc_sh, self._c_adapter)):
             self._pdh.PdhCloseQuery(self._query)
-            raise RuntimeError("liczniki PDH GPU niedostępne w tym środowisku")
+            raise RuntimeError("liczniki PDH GPU niedostępne")
         if pdh.PdhCollectQueryData(self._query) != 0:
             self._pdh.PdhCloseQuery(self._query)
             raise RuntimeError("PdhCollectQueryData nie powiodło się")
         if not self._array(self._c_adapter) and not self._array(self._c_proc_ded):
-            raise RuntimeError("brak liczników GPU (brak GPU lub brak dostępu)")
+            raise RuntimeError("brak liczników GPU")
         self._adapters = sorted(self._array(self._c_adapter).keys())
 
     def _add(self, path):
@@ -219,13 +236,15 @@ class WindowsPdhBackend(GpuBackend):
             return {}
         size, count = ctypes.c_uint32(0), ctypes.c_uint32(0)
         fmt = _PDH_FMT_DOUBLE | _PDH_FMT_NOCAP100
-        st = self._pdh.PdhGetFormattedCounterArrayW(counter, fmt, ctypes.byref(size),
-                                                    ctypes.byref(count), None)
+        st = self._pdh.PdhGetFormattedCounterArrayW(
+            counter, fmt, ctypes.byref(size), ctypes.byref(count), None
+        )
         if st != _PDH_MORE_DATA or size.value == 0:
             return {}
         buf = (ctypes.c_byte * size.value)()
-        st = self._pdh.PdhGetFormattedCounterArrayW(counter, fmt, ctypes.byref(size),
-                                                    ctypes.byref(count), buf)
+        st = self._pdh.PdhGetFormattedCounterArrayW(
+            counter, fmt, ctypes.byref(size), ctypes.byref(count), buf
+        )
         if st != 0:
             return {}
         items = ctypes.cast(buf, ctypes.POINTER(_PdhItem))
@@ -243,8 +262,10 @@ class WindowsPdhBackend(GpuBackend):
         engines: dict = {}
         proc_engines: dict = {}
         pid_engines: dict[int, dict] = {}
-        per_pid: dict[int, dict] = {int(p): {"gpu_util_pct": 0.0, "gpu_mem_dedicated": 0, "gpu_mem_shared": 0}
-                                    for p in (pids or ())}
+        per_pid: dict[int, dict] = {
+            int(p): {"gpu_util_pct": 0.0, "gpu_mem_dedicated": 0, "gpu_mem_shared": 0}
+            for p in (pids or ())
+        }
         for name, val in self._array(self._c_engine).items():
             m = _ENGINE_RE.match(name)
             if not m:
@@ -295,7 +316,6 @@ class WindowsPdhBackend(GpuBackend):
             pass
 
 
-# ----------------------------------------------------------------------- łączenie
 class CompositeBackend(GpuBackend):
     def __init__(self, backends):
         super().__init__("")
@@ -305,7 +325,7 @@ class CompositeBackend(GpuBackend):
     def sample(self, pids) -> dict:
         out: dict = {}
         per_pid: dict[int, dict] = {}
-        for b in self.backends:  # pierwszy backend ma pierwszeństwo
+        for b in self.backends:
             try:
                 s = b.sample(pids)
                 for k, v in s.items():

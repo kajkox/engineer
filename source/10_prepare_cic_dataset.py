@@ -1,43 +1,45 @@
-import pandas as pd
-import glob
+
+from pathlib import Path
 import random
-import os
 
-# Ścieżka do folderu, w którym masz te wszystkie pliki ze screena
-FOLDER_PATH = "C:\\Users\\kajte\\Documents\\GitHub\\engineer\\datasets"
+import pandas as pd
 
-OUTPUT_FILE = "C:\\Users\\kajte\\Documents\\GitHub\\engineer\\datasets\\sampled_dataset.csv"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT_DIR / "datasets"
+OUTPUT_FILE = DATA_DIR / "sampled_dataset.csv"
 
-# Jaki procent danych chcemy wyciągnąć? (0.01 to 1%, co z 20GB da nam rozsądne ~200MB)
-FRACTION = 0.01 
+# 1. Konfiguracja losowania 1% rekordów ze zbioru CIC-DDoS2019
+FRACTION = 0.01
 random.seed(18)
 
-csv_files = sorted(glob.glob(os.path.join(FOLDER_PATH, "*.csv")))
+excluded_prefixes = ("unsw_nb15", "sampled_dataset")
+csv_files = [
+    p for p in sorted(DATA_DIR.glob("*.csv"))
+    if not p.name.lower().startswith(excluded_prefixes)
+]
+
+if not csv_files:
+    raise FileNotFoundError(f"Brak surowych plików CSV zbioru CIC-DDoS2019 w katalogu: {DATA_DIR}")
+
+# 2. Strumieniowe próbkowanie plików źródłowych
 sampled_dfs = []
+print(f"Znaleziono {len(csv_files)} plików CSV do próbkowania ({FRACTION * 100:.1f}% wierszy)...")
 
-print("Rozpoczynam próbkowanie potężnych plików (to może potrwać kilka minut)...")
-
-for file in csv_files:
-    file_name = os.path.basename(file)
-    print(f"Przetwarzanie {file_name}...")
-    
-    # Magia pandas: funkcja lambda w skiprows decyduje, czy pominąć wiersz już w momencie czytania z dysku.
-    # Zostawiamy wiersz 0 (nagłówek), a resztę losujemy z prawdopodobieństwem FRACTION.
+for file_path in csv_files:
+    print(f"Przetwarzanie: {file_path.name}...")
     try:
         df_chunk = pd.read_csv(
-            file, 
+            file_path,
             skiprows=lambda i: i > 0 and random.random() > FRACTION,
-            low_memory=False, # Zapobiega błędom typowania przy cięciu w locie
-            on_bad_lines='skip' # Czasem CIC ma uszkodzone wiersze
+            low_memory=False,
+            on_bad_lines="skip",
         )
         sampled_dfs.append(df_chunk)
-        print(f" -> Pobrano {len(df_chunk)} wierszy.")
-    except Exception as e:
-        print(f" -> Błąd przy {file_name}: {e}")
+        print(f"  pobrano {len(df_chunk)} wierszy")
+    except Exception as exc:
+        print(f"  pominięto {file_path.name} z powodu błędu odczytu: {exc}")
 
-print("\nŁączenie w jeden główny zbiór badawczy...")
+# 3. Połączenie próbek i zapis do pliku wynikowego
 final_df = pd.concat(sampled_dfs, ignore_index=True)
-
-# Zapisanie ostatecznego pliku (to na nim odpalisz Skrypty 1, 2 i 3)
 final_df.to_csv(OUTPUT_FILE, index=False)
-print(f"Gotowe! Utworzono plik: {OUTPUT_FILE} (Liczba rekordów: {len(final_df)})")
+print(f"\nZapisano zbiór badawczy: {OUTPUT_FILE} ({len(final_df)} rekordów)")

@@ -1,18 +1,12 @@
-"""Mały bufor stanu współdzielony między procesem eksperymentu a próbnikiem.
-
-Proces eksperymentu zapisuje tu *co aktualnie się wykonuje* (id linii kodu,
-id etapu, faza pomiaru), a próbnik zasobów odczytuje te wartości w chwili
-pobierania próbki. Dzięki temu przypisanie zużycia RAM/CPU/GPU do fragmentu
-kodu działa także wtedy, gdy próbnik jest osobnym procesem (brak blokady GIL).
-"""
+"""Bufor stanu współdzielony między procesem eksperymentu a próbnikiem."""
 from __future__ import annotations
 
-SLOT_LOC = 0      # id aktualnie wykonywanej linii (0 = brak / poza kodem)
-SLOT_STAGE = 1    # id aktualnego jawnego etapu (0 = brak)
+SLOT_LOC = 0      # id bieżącej linii kodu (0 = poza śledzonym kodem)
+SLOT_STAGE = 1    # id aktywnego etapu stage() (0 = brak)
 SLOT_PHASE = 2    # faza pomiaru (PHASE_*)
-SLOT_STOP = 3     # 1 = próbnik ma zakończyć pracę
-SLOT_READY = 4    # 1 = próbnik gotowy (ustawia próbnik)
-SLOT_SAMPLES = 5  # licznik próbek (ustawia próbnik)
+SLOT_STOP = 3     # 1 = sygnał zatrzymania próbnika
+SLOT_READY = 4    # 1 = próbnik zainicjalizowany
+SLOT_SAMPLES = 5  # licznik zebranych próbek
 N_SLOTS = 8
 
 PHASE_BASELINE = 0
@@ -21,9 +15,9 @@ PHASE_END = 2
 
 
 class StateBuffer:
-    """Tablica int64 — lokalna (wątek) albo w pamięci współdzielonej (proces)."""
+    """Tablica 8 x int64 w pamięci lokalnej (wątek) lub współdzielonej (proces)."""
 
-    def __init__(self, view, shm=None, owner=False):
+    def __init__(self, view, shm=None, owner: bool = False):
         self.view = view
         self._shm = shm
         self._owner = owner
@@ -47,7 +41,7 @@ class StateBuffer:
         from multiprocessing import shared_memory
 
         shm = shared_memory.SharedMemory(name=name)
-        try:  # POSIX: nie pozwól resource_trackerowi usunąć segmentu właściciela
+        try:
             from multiprocessing import resource_tracker
 
             resource_tracker.unregister(shm._name, "shared_memory")  # type: ignore[attr-defined]

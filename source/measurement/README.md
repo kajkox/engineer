@@ -1,88 +1,83 @@
-# Moduł pomiaru eksperymentów (`source/measurement`)
+# Pakiet pomiarowy `source/measurement`
 
-System pomiarowy zaprojektowany do badania czasu wykonania (z podziałem na procesy systemowe, sekcje kodu i linie) oraz zużycia zasobów sprzętowych (**RAM**, **CPU**, **GPU**, **I/O dysku**) przez skrypty eksperymentalne w katalogu `source/`.
+Podsystem służący do profilowania czasu wykonania skryptów eksperymentalnych oraz zużycia zasobów sprzętowych (**CPU**, **RAM**, **GPU**, **dysk I/O**) bez konieczności modyfikowania kodu badanych skryptów.
 
----
+## Zasada działania
 
-## Kluczowe cechy i odporność na przyszłe zmiany kodu
+1. **Podział skryptu na sekcje w locie (`sections.py`)**  
+   Moduł `SectionMap` analizuje strumień tokenów pliku `.py` przed startem eksperymentu i wyznacza granice sekcji na podstawie bloków komentarzy całoliniowych (np. `# 1. Wczytanie danych...`, `# 3a. Trening modelu...`) lub jawnych znaczników `# %%` / `# @stage:`. Zmiana kolejności lub dopisanie nowego bloku kodu w skrypcie nie wymaga edycji modułu pomiarowego.
 
-1. **Zero sztywnych założeń o kodzie (`SectionMap` + `ScriptTracer`)**:
-   - Podział na sekcje (etapy przetwarzania) jest wyznaczany **w chwili uruchomienia** bezpośrednio z aktualnego drzewa tokenów pliku `.py` na podstawie komentarzy całoliniowych (np. `# 1. Wczytanie...`, `# 2. Preprocesing...`) lub znaczników `# %%` / `# @stage:`.
-   - Jeśli dodasz, usuniesz lub przesuniesz dowolny fragment kodu (np. dodasz macierze pomyłek, nowy model MLP czy nowy skrypt `04_...py`), system automatycznie rozpozna nowe sekcje, nowe linie i nowe pakiety.
-2. **Podział na procesy systemowe (`processes.csv`) oraz etapy (`sections.csv`, `stages.csv`)**:
-   - Próbnik śledzi całe **drzewo procesów eksperymentu** (`psutil.Process.children(recursive=True)`): proces główny Pythona oraz wszystkie procesy potomne (np. workery `loky`/`joblib` przy `RandomForestClassifier(n_jobs=-1)`).
-   - Dla każdego procesu (PID) zapisywany jest czas aktywności (`wall_s`), czas CPU (`cpu_s`), średnie i szczytowe obciążenie CPU, średni i szczytowy RAM (z uwzględnieniem systemowego *high-water mark* `peak_wset`), szczytowe zużycie GPU oraz odczyt/zapis dysku.
-3. **Próbnik w osobnym procesie + pamięć współdzielona (`StateBuffer`)**:
-   - Próbnik zasobów działa jako osobny proces (`_sampler_main.py`), dzięki czemu długie operacje C/C++ trzymające GIL (w `xgboost`, `pandas`, `sklearn`, `shap`) nie blokują pobierania próbek, a narzut samego próbnika nie jest doliczany do CPU/RAM badanego eksperymentu.
-   - Proces eksperymentu przekazuje aktualnie wykonywaną linię kodu i etap przez 64-bajtowy bufor `SharedMemory` (`_shared.py`).
-4. **Niskonarzutowe śledzenie linii (`PEP 669 sys.monitoring` / `sys.settrace`)**:
-   - Na Pythonie ≥ 3.12 używany jest natywny mechanizm `sys.monitoring` o niemal zerowym narzucie poza badanym skryptem.
-   - Gorące linie (wykonywane np. `>= 100 000` razy w pętli lub lambdzie) są automatycznie przełączane na poziom wywołującego, by nie zawyżać czasu wykonania.
-5. **Wielobackendowy pomiar GPU (`gpu.py`)**:
-   - **NVML (`nvml.dll` / `libnvidia-ml.so`)** – natywny odczyt kart NVIDIA przez `ctypes` (bez konieczności instalacji zewnętrznych bibliotek).
-   - **Windows PDH (`pdh.dll`)** – liczniki wydajności Windows (`GPU Engine`, `GPU Process Memory`, `GPU Adapter Memory`) działające dla kart NVIDIA, AMD oraz Intel i raportujące zużycie GPU **per proces (PID)**.
+2. **Śledzenie linii kodu o niskim narzucie (`tracer.py`)**  
+   W Pythonie 3.12+ wykorzystywany jest mechanizm `sys.monitoring` (`PEP 669`), który rejestruje zdarzenia `LINE` wyłącznie w obrębie badanego skryptu (starsze wersje Pythona korzystają z `sys.settrace`). Wywołania wewnętrzne bibliotek (`numpy`, `pandas`, `scikit-learn`, `xgboost`, `shap`) nie są instrumentowane, a czas spędzony w kodzie natywnym C/C++ jest zaliczany do linii skryptu, która wywołała daną funkcję. Linie wykonywane w ciasnych pętlach powyżej progu `100 000` razy są automatycznie odpinane ze śledzenia.
 
----
+3. **Zewnętrzny proces próbnika i pamięć współdzielona (`sampler.py`, `_shared.py`)**  
+   Próbnik zasobów uruchamiany jest jako osobny proces systemowy (`_sampler_main.py`), dzięki czemu operacje natywne trzymające blokadę GIL nie wstrzymują pobierania próbek, a zużycie pamięci samego próbnika nie obciąża wyników eksperymentu. Proces badany zapisuje numer aktualnie wykonywanej linii i etapu w 64-bajtowym buforze `multiprocessing.shared_memory`.
 
-## Sposoby użycia
+4. **Drzewo procesów i dokładny szczyt RAM (`sampler.py`, `gpu.py`)**  
+   Próbnik monitoruje główny proces Pythona wraz ze wszystkimi procesami potomnymi (`psutil.Process.children(recursive=True)`), np. workerami `joblib`/`loky` używanymi przez `RandomForestClassifier(n_jobs=-1)`. Oprócz bieżącego `RSS` odczytywany jest systemowy rejestr *high-water mark* procesu (`peak_wset` w Windows / `VmHWM` w Linux), co pozwala wychwycić krótkie skoki alokacji pomiędzy kolejnymi próbkami. Obciążenie GPU odczytywane jest przez biblioteki `nvml.dll` / `libnvidia-ml.so` (NVIDIA) oraz liczniki wydajności Windows PDH (`pdh.dll`).
 
-### 1. Uruchomienie bez modyfikacji skryptów (zalecane)
+## Uruchamianie
 
-Z głównego katalogu repozytorium:
+Z katalogu głównego repozytorium:
 
-```powershell
-# Pojedynczy skrypt (po prefiksie 2-cyfrowym lub pełnej ścieżce):
+```bash
+# Pomiar pojedynczego skryptu (po dwucyfrowym prefiksie lub ścieżce do pliku):
 python source/measure.py 01
 python source/measure.py source/03_kfold_statistical_evaluation.py
 
-# Wybrane skrypty (każdy w osobnym, izolowanym procesie + tabela porównawcza):
+# Pomiar wybranych skryptów (każdy uruchamiany w osobnym procesie Pythona):
 python source/measure.py 01 02 03
 
-# Wszystkie eksperymenty w katalogu source/ zaczynające się od 2 cyfr:
+# Pomiar wszystkich skryptów eksperymentalnych w source/ (z pominięciem 10_prepare_*):
 python source/measure.py --all
 
-# Wygenerowanie tabeli porównawczej z dotychczasowych pomiarów:
+# Uwzględnienie również skryptu przygotowania danych 10_prepare_cic_dataset.py:
+python source/measure.py --all --include-prep
+
+# Wygenerowanie zbiorczej tabeli porównawczej z zapisanych wcześniej przebiegów:
 python source/measure.py --compare
 ```
 
-> **Uwaga:** Domyślnie `measure.py` wyłącza blokujące okna `plt.show()` (przełączając backend na bezokienkowy `Agg`), aby czas oczekiwania na zamknięcie okna przez użytkownika nie fałszował pomiaru czasu sekcji. Wszystkie wywołania `plt.savefig(...)` zapisują wykresy normalnie. Aby mimo to wyświetlać okna interaktywne, dodaj flagę `--show-plots`.
+Domyślnie `measure.py` przełącza `matplotlib` na backend bezokienkowy `Agg` i blokuje otwieranie okien `plt.show()`, aby oczekiwanie na zamknięcie wykresu nie zafałszowywało czasu wykonania sekcji (`plt.savefig` działa normalnie). Aby mimo to wyświetlać okna interaktywne, można dodać flagę `--show-plots`.
 
-### 2. Automatyczny pomiar przez import w skrypcie
+Najważniejsze opcje wiersza poleceń:
+- `--interval 0.25` - okres próbkowania zasobów w sekundach,
+- `--baseline 1.0` - czas pomiaru spoczynkowego tła systemu przed startem skryptu,
+- `--gpu {auto,nvml,pdh,none}` - wybór backendu pomiaru karty graficznej,
+- `--scope {script,project}` - śledzenie wyłącznie pliku głównego lub wszystkich modułów w katalogu projektu,
+- `--no-resource-plot` - pominięcie generowania wykresu `resources.png`,
+- `--quiet` - wyłączenie podsumowania w konsoli.
 
-Na górze dowolnego skryptu możesz dodać jedną linijkę:
+## Użycie bezpośrednio w kodzie Pythona (opcjonalne)
 
-```python
-import measurement.auto
-```
+Poza uruchamianiem przez `measure.py` pakiet udostępnia dwa dodatkowe sposoby integracji:
 
-Skrypt uruchomiony zwykłym `python source/01_baseline_and_global_xai.py` samoczynnie zmierzy swoje wykonanie i zapisze raport przy zakończeniu.
+1. **Automatyczny pomiar przy starcie skryptu:**
+   ```python
+   import measurement.auto
+   ```
+2. **Jawne oznaczanie własnych etapów lub pętli (`stage`):**
+   ```python
+   from measurement import stage
 
-### 3. Jawne oznaczanie etapów w kodzie (`stage`)
+   with stage("Trening modelu"):
+       model.fit(X_train, y_train)
+   ```
+   Jeśli skrypt zostanie uruchomiony bez aktywnego monitora (lub ze zmienną środowiskową `MEASUREMENT_DISABLE=1`), blok `with stage(...)` jest pustą operacją bez narzutu czasowego.
 
-Oprócz automatycznego podziału z komentarzy możesz opakować dowolny blok lub funkcję (np. pojedynczy model wewnątrz pętli K-Fold):
+## Pliki wynikowe
 
-```python
-from measurement import stage
+Każdy przebieg zapisywany jest w osobnym katalogu `results/measurements/<nazwa_skryptu>/<RRRRMMDD-GGMMSS>/`:
 
-with stage("Trening XGBoost"):
-    model.fit(X_train, y_train)
-```
-
-Gdy skrypt jest uruchamiany bez pomiaru (`MEASUREMENT_DISABLE=1`), `with stage(...)` jest pustą operacją o zerowym koszcie.
-
----
-
-## Generowane pliki wynikowe
-
-Każdy przebieg zapisywany jest w katalogu `results/measurements/<nazwa_skryptu>/<YYYYMMDD-HHMMSS>/`:
-
-| Plik | Zawartość |
+| Plik | Opis zawartości |
 | :--- | :--- |
-| `report.md` | Pełny, czytelny raport w formacie Markdown (podsumowanie, tabela procesów, tabela sekcji kodu, top 15 linii, środowisko sprzętowe i wersje bibliotek). |
-| `summary.json` | Kompletne dane pomiarowe w ustrukturyzowanym formacie JSON. |
-| `processes.csv` | Czas trwania, CPU, RAM (średni i szczytowy), GPU, wątki i I/O w podziale na każdy proces (PID) w drzewie eksperymentu. |
-| `sections.csv` | Czas trwania i zużycie zasobów dla każdej sekcji kodu wyznaczonej z komentarzy w skrypcie. |
-| `lines.csv` | Najbardziej czasochłonne pojedyncze linie kodu skryptu wraz z przypisanym szczytowym RAM i średnim CPU. |
-| `stages.csv` | Statystyki jawnych etapów `with stage("..."):` (liczba wywołań, suma, średnia, min/max, zasoby). |
-| `timeseries.csv` | Przebieg czasowy wszystkich mierzonych parametrów (próbka po próbce, z przypisaną linią i sekcją kodu). |
-| `resources.png` | Wykres przebiegu zużycia RAM, CPU i GPU w czasie z nałożonymi kolorowymi pasmami poszczególnych sekcji kodu. |
+| `report.md` | Raport w formacie Markdown: podsumowanie metryk, tabela procesów, tabela sekcji kodu, 15 najbardziej czasochłonnych linii oraz specyfikacja sprzętu i wersji pakietów. |
+| `summary.json` | Pełny zapis pomiaru w formacie JSON. |
+| `processes.csv` | Czas aktywności, czas CPU, RAM (średni i szczytowy), wątki, GPU i I/O dla każdego procesu (`PID`) w drzewie eksperymentu. |
+| `sections.csv` | Czas wykonania i zużycie zasobów dla poszczególnych sekcji kodu wyznaczonych z komentarzy. |
+| `lines.csv` | Zestawienie najbardziej czasochłonnych pojedynczych linii kodu skryptu. |
+| `stages.csv` | Statystyki jawnych etapów `stage()` (liczba wywołań, suma, średnia, min/max), jeśli zostały użyte. |
+| `timeseries.csv` | Przebieg czasowy wszystkich mierzonych wielkości próbka po próbce wraz z przypisaną linią i sekcją kodu. |
+| `resources.png` | Wykres zużycia RAM, CPU i GPU w funkcji czasu z zaznaczonymi przedziałami sekcji kodu. |
+
+Dodatkowo polecenie `--compare` (oraz uruchomienie wielu skryptów naraz) tworzy w `results/measurements/` zbiorcze pliki `comparison.md` i `comparison.csv`.

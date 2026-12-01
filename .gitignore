@@ -1,3 +1,6 @@
 datasets/*
+__pycache__/
 *.pyc
 *.png
+.venv/
+venv/

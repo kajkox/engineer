@@ -1,12 +1,12 @@
-"""Metadane środowiska uruchomienia — do opisu warunków eksperymentu w pracy."""
+"""Zbieranie informacji o sprzęcie, systemie i wersjach zaimportowanych bibliotek."""
 from __future__ import annotations
 
 import hashlib
 import os
+from pathlib import Path
 import platform
 import subprocess
 import sys
-from pathlib import Path
 
 import psutil
 
@@ -16,8 +16,8 @@ def _cpu_model() -> str | None:
         if sys.platform == "win32":
             import winreg
 
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            reg_path = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, reg_path) as key:
                 return str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).strip()
         if sys.platform.startswith("linux"):
             with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as fh:
@@ -25,15 +25,19 @@ def _cpu_model() -> str | None:
                     if line.lower().startswith("model name"):
                         return line.split(":", 1)[1].strip()
         if sys.platform == "darwin":
-            return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True,
-                                  text=True, timeout=5).stdout.strip() or None
+            res = subprocess.run(
+                ["sysctl", "-n", "machdep.cpu.brand_string"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            return res.stdout.strip() or None
     except Exception:
         pass
     return platform.processor() or None
 
 
 def _windows_display_adapters() -> list[dict]:
-    """Nazwy kart graficznych z rejestru (bez WMI, bez uprawnień administratora)."""
     out = []
     try:
         import winreg
@@ -69,7 +73,9 @@ def _windows_display_adapters() -> list[dict]:
 
 def _git_info(path: Path) -> dict:
     def run(*args):
-        r = subprocess.run(["git", *args], cwd=str(path), capture_output=True, text=True, timeout=10)
+        r = subprocess.run(
+            ["git", *args], cwd=str(path), capture_output=True, text=True, timeout=10
+        )
         return r.stdout.strip() if r.returncode == 0 else None
 
     try:
@@ -77,8 +83,12 @@ def _git_info(path: Path) -> dict:
         if not commit:
             return {}
         status = run("status", "--porcelain")
-        return {"commit": commit, "branch": run("rev-parse", "--abbrev-ref", "HEAD"),
-                "dirty": bool(status), "changed_files": status.splitlines()[:50] if status else []}
+        return {
+            "commit": commit,
+            "branch": run("rev-parse", "--abbrev-ref", "HEAD"),
+            "dirty": bool(status),
+            "changed_files": status.splitlines()[:50] if status else [],
+        }
     except Exception:
         return {}
 
@@ -91,11 +101,6 @@ def file_sha256(path) -> str | None:
 
 
 def loaded_packages() -> dict:
-    """Wersje *wszystkich* zewnętrznych pakietów zaimportowanych przez eksperyment.
-
-    Lista nie jest zakodowana na sztywno — jeśli w przyszłości skrypt zacznie
-    używać np. lightgbm albo torch, jego wersja pojawi się tu automatycznie.
-    """
     try:
         from importlib import metadata
 
@@ -122,6 +127,14 @@ def collect_environment(script_path=None, gpu_info=None) -> dict:
         freq_mhz = round(freq.max or freq.current) if freq else None
     except Exception:
         freq_mhz = None
+
+    tracked_vars = (
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "CUDA_VISIBLE_DEVICES",
+        "MPLBACKEND",
+    )
     env = {
         "hostname": platform.node(),
         "os": f"{platform.system()} {platform.release()} ({platform.version()})",
@@ -136,8 +149,7 @@ def collect_environment(script_path=None, gpu_info=None) -> dict:
         "ram_total_bytes": vm.total,
         "gpu": gpu_info or {},
         "packages": loaded_packages(),
-        "env_vars": {k: os.environ[k] for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
-                                                 "CUDA_VISIBLE_DEVICES", "MPLBACKEND") if k in os.environ},
+        "env_vars": {k: os.environ[k] for k in tracked_vars if k in os.environ},
     }
     if sys.platform == "win32":
         env["display_adapters"] = _windows_display_adapters()

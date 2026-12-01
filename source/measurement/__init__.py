@@ -1,18 +1,4 @@
-"""Pakiet pomiaru eksperymentów (czas wykonania, procesy, RAM, CPU, GPU, I/O).
-
-Najczęstsze sposoby użycia:
-
-1. Bez żadnych zmian w kodzie skryptu (zalecane):
-   ``python source/measure.py source/01_baseline_and_global_xai.py``
-   ``python source/measure.py 01 02 03``
-   ``python source/measure.py --all``
-
-2. Jedna linijka na początku skryptu eksperymentu:
-   ``import measurement.auto``
-
-3. Jawny menedżer kontekstu / oznaczenie własnych etapów w kodzie:
-   ``from measurement import ExperimentMonitor, stage``
-"""
+"""Pakiet pomiaru czasu wykonania i zużycia zasobów (CPU, RAM, GPU, I/O)."""
 from __future__ import annotations
 
 from .monitor import (

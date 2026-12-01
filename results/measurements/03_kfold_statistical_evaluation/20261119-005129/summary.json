@@ -331,7 +331,7 @@
     {
       "file": "03_kfold_statistical_evaluation.py",
       "index": 6,
-      "title": "ZMODYFIKOWANO PRINT: MLP + Macierze pomyłek per fold",
+      "title": "Wypisanie wyników foldu",
       "start_line": 74,
       "end_line": 77,
       "executed": true,
