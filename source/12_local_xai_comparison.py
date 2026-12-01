@@ -14,6 +14,8 @@ import xgboost as xgb
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FILE_PATH = ROOT_DIR / "datasets" / "sampled_dataset.csv"
+FIGURES_DIR = ROOT_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 cols_to_drop = [
     "Unnamed: 0",
@@ -110,7 +112,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     )
     ax_single.set_title(f"Macierz pomyłek - {m_name} (CIC-DDoS2019)")
     fig_single.tight_layout()
-    fig_single.savefig(cm_file, bbox_inches="tight", dpi=300)
+    fig_single.savefig(FIGURES_DIR / cm_file, bbox_inches="tight", dpi=300)
     plt.close(fig_single)
 
     ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=class_labels).plot(
@@ -119,7 +121,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     ax.set_title(f"{m_name} (CIC-DDoS2019)")
 
 fig_all.tight_layout()
-fig_all.savefig("confusion_matrix_12_local_cic.png", bbox_inches="tight", dpi=300)
+fig_all.savefig(FIGURES_DIR / "confusion_matrix_12_local_cic.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_all)
 
@@ -168,8 +170,8 @@ plt.close("all")
 shap.waterfall_plot(shap_vals_xgb[0], show=False)
 plt.title(f"SHAP Waterfall - XGBoost (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-plt.savefig(f"shap_waterfall_{instance_idx}.png", bbox_inches="tight", dpi=300)
-plt.savefig(f"shap_waterfall_12_xgb_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_12_xgb_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -179,8 +181,8 @@ lime_exp_xgb = explainer_lime_tree.explain_instance(
 fig_lime_xgb = lime_exp_xgb.as_pyplot_figure()
 plt.title(f"LIME Explanation - XGBoost (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-fig_lime_xgb.savefig(f"lime_explanation_{instance_idx}.png", bbox_inches="tight", dpi=300)
-fig_lime_xgb.savefig(f"lime_explanation_12_xgb_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_xgb.savefig(FIGURES_DIR / f"lime_explanation_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_xgb.savefig(FIGURES_DIR / f"lime_explanation_12_xgb_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_lime_xgb)
 
@@ -195,7 +197,7 @@ plt.close("all")
 shap.waterfall_plot(shap_rf_single, show=False)
 plt.title(f"SHAP Waterfall - Random Forest (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-plt.savefig(f"shap_waterfall_12_rf_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_12_rf_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -207,7 +209,7 @@ lime_exp_rf = explainer_lime_tree.explain_instance(
 fig_lime_rf = lime_exp_rf.as_pyplot_figure()
 plt.title(f"LIME Explanation - Random Forest (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-fig_lime_rf.savefig(f"lime_explanation_12_rf_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_rf.savefig(FIGURES_DIR / f"lime_explanation_12_rf_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_lime_rf)
 
@@ -233,7 +235,7 @@ plt.close("all")
 shap.waterfall_plot(shap_exp_mlp, show=False)
 plt.title(f"SHAP Waterfall - MLP (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-plt.savefig(f"shap_waterfall_12_mlp_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_12_mlp_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -245,6 +247,6 @@ lime_exp_mlp = explainer_lime_mlp.explain_instance(
 fig_lime_mlp = lime_exp_mlp.as_pyplot_figure()
 plt.title(f"LIME Explanation - MLP (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-fig_lime_mlp.savefig(f"lime_explanation_12_mlp_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_mlp.savefig(FIGURES_DIR / f"lime_explanation_12_mlp_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_lime_mlp)

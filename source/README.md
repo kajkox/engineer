@@ -2,7 +2,7 @@
 
 W tym katalogu znajdują się wszystkie skrypty eksperymentalne podzielone na dwie serie (numery `01-05` dotyczą zbioru **UNSW-NB15**, a numery `10-13` zbioru **CIC-DDoS2019**) oraz narzędzie `measure.py` wraz z pakietem `measurement/`.
 
-Wszystkie skrypty korzystają ze ścieżek względnych względem katalogu głównego repozytorium (`../datasets/`) i stałego ziarna losowości (`random_state = 18`), dzięki czemu wyniki klasyfikacji i wyjaśnień są powtarzalne między uruchomieniami.
+Wszystkie skrypty korzystają ze ścieżek względnych względem katalogu głównego repozytorium (`../datasets/` dla danych wejściowych oraz `../figures/` dla zapisywanych wykresów) i stałego ziarna losowości (`random_state = 18`), dzięki czemu wyniki klasyfikacji i wyjaśnień są powtarzalne między uruchomieniami.
 
 ---
 

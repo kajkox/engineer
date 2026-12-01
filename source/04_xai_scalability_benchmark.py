@@ -12,6 +12,8 @@ import xgboost as xgb
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "datasets"
+FIGURES_DIR = ROOT_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 SAMPLE_SIZES = [10, 50, 100, 250, 1000]
 
 # 1. Wczytanie i przygotowanie danych UNSW-NB15 (bez cech TTL)
@@ -71,7 +73,7 @@ for ax, (m_name, m_obj, X_ev) in zip(
     ax.set_title(f"{m_name} (UNSW-NB15)")
 
 fig_cm.tight_layout()
-fig_cm.savefig("confusion_matrix_04_benchmark_unsw.png", bbox_inches="tight", dpi=300)
+fig_cm.savefig(FIGURES_DIR / "confusion_matrix_04_benchmark_unsw.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_cm)
 
@@ -170,6 +172,6 @@ ax_log.grid(alpha=0.3, which="both")
 ax_log.legend()
 
 fig_scale.tight_layout()
-fig_scale.savefig("xai_scalability_comparison.png", bbox_inches="tight", dpi=300)
+fig_scale.savefig(FIGURES_DIR / "xai_scalability_comparison.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_scale)

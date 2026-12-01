@@ -13,6 +13,8 @@ import xgboost as xgb
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "datasets"
+FIGURES_DIR = ROOT_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 TREE_SHAP_SAMPLES = 1000
 MLP_SHAP_SAMPLES = 100
@@ -89,7 +91,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     )
     ax_single.set_title(f"Macierz pomyłek - {m_name} Baseline (UNSW-NB15)")
     fig_single.tight_layout()
-    fig_single.savefig(cm_file, bbox_inches="tight", dpi=300)
+    fig_single.savefig(FIGURES_DIR / cm_file, bbox_inches="tight", dpi=300)
     plt.close(fig_single)
 
     ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=class_labels).plot(
@@ -98,7 +100,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     ax.set_title(f"{m_name} (Baseline UNSW-NB15)")
 
 fig_all.tight_layout()
-fig_all.savefig("confusion_matrix_01_baseline_unsw.png", bbox_inches="tight", dpi=300)
+fig_all.savefig(FIGURES_DIR / "confusion_matrix_01_baseline_unsw.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_all)
 
@@ -116,8 +118,8 @@ plt.close("all")
 shap.summary_plot(shap_values_xgb, X_sample_tree, show=False)
 plt.title("Globalny SHAP - XGBoost (UNSW-NB15 Baseline)", pad=15)
 plt.tight_layout()
-plt.savefig("shap_global.png", bbox_inches="tight", dpi=300)
-plt.savefig("shap_global_01_xgb.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global_01_xgb.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -138,7 +140,7 @@ plt.close("all")
 shap.summary_plot(shap_values_rf, X_sample_tree, show=False)
 plt.title("Globalny SHAP - Random Forest (UNSW-NB15 Baseline)", pad=15)
 plt.tight_layout()
-plt.savefig("shap_global_01_rf.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global_01_rf.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -161,7 +163,7 @@ plt.close("all")
 shap.summary_plot(shap_values_mlp, X_sample_mlp, show=False)
 plt.title(f"Globalny SHAP - MLP (UNSW-NB15 Baseline, N={MLP_SHAP_SAMPLES})", pad=15)
 plt.tight_layout()
-plt.savefig("shap_global_01_mlp.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global_01_mlp.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -185,6 +187,6 @@ if RUN_FULL_1000_MLP_SHAP:
     shap.summary_plot(shap_values_mlp_full, X_sample_mlp_full, show=False)
     plt.title(f"Globalny SHAP - MLP (UNSW-NB15 Baseline, N={TREE_SHAP_SAMPLES})", pad=15)
     plt.tight_layout()
-    plt.savefig("shap_global_01_mlp_1000.png", bbox_inches="tight", dpi=300)
+    plt.savefig(FIGURES_DIR / "shap_global_01_mlp_1000.png", bbox_inches="tight", dpi=300)
     plt.show()
     plt.close("all")

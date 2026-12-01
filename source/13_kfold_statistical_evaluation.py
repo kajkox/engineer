@@ -13,6 +13,8 @@ import xgboost as xgb
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FILE_PATH = ROOT_DIR / "datasets" / "sampled_dataset.csv"
+FIGURES_DIR = ROOT_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 cols_to_drop = [
     "Unnamed: 0",
@@ -115,7 +117,7 @@ for ax, (model_name, cm_tot) in zip(axes, summary_cms):
     ax.set_title(f"{model_name} (5-Fold CIC-DDoS2019)")
 
 plt.tight_layout()
-plt.savefig("confusion_matrix_13_kfold_cic.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "confusion_matrix_13_kfold_cic.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_cm)
 

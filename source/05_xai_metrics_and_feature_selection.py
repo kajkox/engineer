@@ -22,6 +22,8 @@ import xgboost as xgb
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "datasets"
+FIGURES_DIR = ROOT_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 
 def jaccard_topk(arr_a: np.ndarray, arr_b: np.ndarray, k: int = 10) -> float:
@@ -100,7 +102,7 @@ for ax, (m_name, m_obj, X_ev) in zip(
     ax.set_title(f"{m_name} (Wszystkie {X_train.shape[1]} cech)")
 
 fig_base_cm.tight_layout()
-fig_base_cm.savefig("confusion_matrix_05_full_features_unsw.png", bbox_inches="tight", dpi=300)
+fig_base_cm.savefig(FIGURES_DIR / "confusion_matrix_05_full_features_unsw.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_base_cm)
 
@@ -242,7 +244,7 @@ for ax, (m_name, cm_20) in zip(axes_20, top20_models.items()):
     )
     ax.set_title(f"{m_name} (Tylko Top-20 cech SHAP)")
 fig_top20.tight_layout()
-fig_top20.savefig("confusion_matrix_05_top20_shap_unsw.png", bbox_inches="tight", dpi=300)
+fig_top20.savefig(FIGURES_DIR / "confusion_matrix_05_top20_shap_unsw.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_top20)
 
@@ -277,7 +279,7 @@ ax_time.grid(alpha=0.3)
 ax_time.legend()
 
 fig_fs.tight_layout()
-fig_fs.savefig("shap_feature_selection_curve.png", bbox_inches="tight", dpi=300)
+fig_fs.savefig(FIGURES_DIR / "shap_feature_selection_curve.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_fs)
 
@@ -566,6 +568,6 @@ ax_faith.grid(alpha=0.3)
 ax_faith.legend()
 
 fig_metrics.tight_layout()
-fig_metrics.savefig("xai_faithfulness_and_stability.png", bbox_inches="tight", dpi=300)
+fig_metrics.savefig(FIGURES_DIR / "xai_faithfulness_and_stability.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_metrics)

@@ -13,6 +13,8 @@ import xgboost as xgb
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "datasets"
+FIGURES_DIR = ROOT_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 # 1. Wczytanie danych UNSW-NB15 po usunięciu cech z rodziny TTL
 train_df = pd.read_csv(DATA_DIR / "UNSW_NB15_training-set.csv")
@@ -83,7 +85,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     )
     ax_single.set_title(f"Macierz pomyłek - {m_name} bez TTL (UNSW-NB15)")
     fig_single.tight_layout()
-    fig_single.savefig(cm_file, bbox_inches="tight", dpi=300)
+    fig_single.savefig(FIGURES_DIR / cm_file, bbox_inches="tight", dpi=300)
     plt.close(fig_single)
 
     ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=class_labels).plot(
@@ -92,7 +94,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     ax.set_title(f"{m_name} (bez TTL, UNSW-NB15)")
 
 fig_all.tight_layout()
-fig_all.savefig("confusion_matrix_02_clean_unsw.png", bbox_inches="tight", dpi=300)
+fig_all.savefig(FIGURES_DIR / "confusion_matrix_02_clean_unsw.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_all)
 
@@ -137,8 +139,8 @@ plt.close("all")
 shap.waterfall_plot(shap_vals_xgb[0], show=False)
 plt.title(f"SHAP Waterfall - XGBoost (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-plt.savefig(f"shap_waterfall_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
-plt.savefig(f"shap_waterfall_02_xgb_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_02_xgb_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -148,8 +150,8 @@ lime_exp_xgb = explainer_lime_tree.explain_instance(
 fig_lime_xgb = lime_exp_xgb.as_pyplot_figure()
 plt.title(f"LIME Explanation - XGBoost (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-fig_lime_xgb.savefig(f"lime_explanation_{instance_idx}.png", bbox_inches="tight", dpi=300)
-fig_lime_xgb.savefig(f"lime_explanation_02_xgb_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_xgb.savefig(FIGURES_DIR / f"lime_explanation_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_xgb.savefig(FIGURES_DIR / f"lime_explanation_02_xgb_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_lime_xgb)
 
@@ -164,7 +166,7 @@ plt.close("all")
 shap.waterfall_plot(shap_rf_single, show=False)
 plt.title(f"SHAP Waterfall - Random Forest (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-plt.savefig(f"shap_waterfall_02_rf_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_02_rf_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -176,7 +178,7 @@ lime_exp_rf = explainer_lime_tree.explain_instance(
 fig_lime_rf = lime_exp_rf.as_pyplot_figure()
 plt.title(f"LIME Explanation - Random Forest (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-fig_lime_rf.savefig(f"lime_explanation_02_rf_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_rf.savefig(FIGURES_DIR / f"lime_explanation_02_rf_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_lime_rf)
 
@@ -200,7 +202,7 @@ plt.close("all")
 shap.waterfall_plot(shap_exp_mlp, show=False)
 plt.title(f"SHAP Waterfall - MLP (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-plt.savefig(f"shap_waterfall_02_mlp_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / f"shap_waterfall_02_mlp_sample_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -212,6 +214,6 @@ lime_exp_mlp = explainer_lime_mlp.explain_instance(
 fig_lime_mlp = lime_exp_mlp.as_pyplot_figure()
 plt.title(f"LIME Explanation - MLP (Próbka {instance_idx})", pad=20)
 plt.tight_layout()
-fig_lime_mlp.savefig(f"lime_explanation_02_mlp_{instance_idx}.png", bbox_inches="tight", dpi=300)
+fig_lime_mlp.savefig(FIGURES_DIR / f"lime_explanation_02_mlp_{instance_idx}.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_lime_mlp)

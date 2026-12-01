@@ -15,6 +15,8 @@ import xgboost as xgb
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FILE_PATH = ROOT_DIR / "datasets" / "sampled_dataset.csv"
+FIGURES_DIR = ROOT_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 TREE_SHAP_SAMPLES = 1000
 MLP_SHAP_SAMPLES = 100
@@ -113,7 +115,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     )
     ax_single.set_title(f"Macierz pomyłek - {m_name} (CIC-DDoS2019)")
     fig_single.tight_layout()
-    fig_single.savefig(cm_file, bbox_inches="tight", dpi=300)
+    fig_single.savefig(FIGURES_DIR / cm_file, bbox_inches="tight", dpi=300)
     plt.close(fig_single)
 
     ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=class_labels).plot(
@@ -122,7 +124,7 @@ for ax, (m_name, m_obj, X_eval, cm_file) in zip(axes, models_eval):
     ax.set_title(f"{m_name} (CIC-DDoS2019)")
 
 fig_all.tight_layout()
-fig_all.savefig("confusion_matrix_11_baseline_cic.png", bbox_inches="tight", dpi=300)
+fig_all.savefig(FIGURES_DIR / "confusion_matrix_11_baseline_cic.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close(fig_all)
 
@@ -141,8 +143,8 @@ plt.close("all")
 shap.summary_plot(shap_values_xgb, X_sample_xgb, show=False)
 plt.title("Globalny SHAP - XGBoost (CIC-DDoS2019)", pad=15)
 plt.tight_layout()
-plt.savefig("shap_global.png", bbox_inches="tight", dpi=300)
-plt.savefig("shap_global_11_xgb.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global_11_xgb.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -163,7 +165,7 @@ plt.close("all")
 shap.summary_plot(shap_values_rf, X_sample_rf, show=False)
 plt.title("Globalny SHAP - Random Forest (CIC-DDoS2019)", pad=15)
 plt.tight_layout()
-plt.savefig("shap_global_11_rf.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global_11_rf.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -186,7 +188,7 @@ plt.close("all")
 shap.summary_plot(shap_values_mlp, X_sample_mlp, show=False)
 plt.title(f"Globalny SHAP - MLP (CIC-DDoS2019, N={MLP_SHAP_SAMPLES})", pad=15)
 plt.tight_layout()
-plt.savefig("shap_global_11_mlp.png", bbox_inches="tight", dpi=300)
+plt.savefig(FIGURES_DIR / "shap_global_11_mlp.png", bbox_inches="tight", dpi=300)
 plt.show()
 plt.close("all")
 
@@ -210,6 +212,6 @@ if RUN_FULL_1000_MLP_SHAP:
     shap.summary_plot(shap_values_mlp_full, X_sample_mlp_full, show=False)
     plt.title(f"Globalny SHAP - MLP (CIC-DDoS2019, N={TREE_SHAP_SAMPLES})", pad=15)
     plt.tight_layout()
-    plt.savefig("shap_global_11_mlp_1000.png", bbox_inches="tight", dpi=300)
+    plt.savefig(FIGURES_DIR / "shap_global_11_mlp_1000.png", bbox_inches="tight", dpi=300)
     plt.show()
     plt.close("all")
